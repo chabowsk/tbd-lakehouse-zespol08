@@ -10,5 +10,15 @@ CASE
       WHEN 'CARD'  THEN val
       ELSE '***'
     END
+  WHEN CURRENT_ROLE() = 'MARKETING' THEN
+    CASE SYSTEM$GET_TAG_ON_CURRENT_COLUMN('${tag}')
+      WHEN 'NAME'    THEN '***'
+      WHEN 'EMAIL'   THEN LEFT(SHA2(LOWER(val)), 12) || '@' || SPLIT_PART(val, '@', 2)
+      WHEN 'PHONE'   THEN '***'
+      WHEN 'ADDRESS' THEN LEFT(val, 2) || REPEAT('*', GREATEST(LENGTH(val) - 2, 0))
+      WHEN 'IP'      THEN SPLIT_PART(val, '.', 1) || '.' || SPLIT_PART(val, '.', 2) || '.0.0'
+      WHEN 'CARD'    THEN REGEXP_REPLACE(val, '(.).', '\\1*')
+      ELSE '***'
+    END
   ELSE '***'
 END
