@@ -91,7 +91,7 @@ def _(dt, hashlib, mo, re):
 
 
 @app.cell
-def _(pd):
+def _(mo, pd):
     def _same(a, b):
         a_na = a is None or (isinstance(a, float) and a != a)
         b_na = b is None or (isinstance(b, float) and b != b)
@@ -117,13 +117,17 @@ def _(pd):
         df.columns = [c.lower() for c in df.columns]
         return df
 
-    return check, lower_cols
+    def show(df):
+        """Whole table in the static HTML/PDF export (marimo embeds only one page)."""
+        return mo.ui.table(df, page_size=100, selection=None)
+
+    return check, lower_cols, show
 
 
 @app.cell
-def _(MARKETING_RULES, check, lower_cols, mo, snowflake_df_as, spark_df):
+def _(MARKETING_RULES, check, lower_cols, mo, show, snowflake_df_as, spark_df):
     _ids = snowflake_df_as(
-        "SELECT customer_id FROM LAKEHOUSE.SILVER.CUSTOMERS_CURRENT ORDER BY customer_id LIMIT 20", "PII_ADMIN_USER"
+        "SELECT customer_id FROM LAKEHOUSE.SILVER.CUSTOMERS_CURRENT ORDER BY customer_id LIMIT 10", "PII_ADMIN_USER"
     )["CUSTOMER_ID"].tolist()
     _in = ", ".join(f"'{i}'" for i in _ids)
     cust_cols = "customer_id, first_name, last_name, email, phone, date_of_birth, street, postal_code, city, country"
@@ -140,29 +144,29 @@ def _(MARKETING_RULES, check, lower_cols, mo, snowflake_df_as, spark_df):
 
     mo.vstack([
         mo.md("## SILVER.CUSTOMERS_CURRENT (ścieżka batch)"),
-        mo.md("**Snowflake jako PII_ADMIN_USER (surowe)**"), cust_sf_raw,
-        mo.md("**Snowflake jako MARKETING_USER**"), cust_sf_mkt,
-        mo.md("**Spark (Horizon Scan Plan) jako PII_ADMIN_USER (surowe)**"), cust_sp_raw,
-        mo.md("**Spark (Horizon Scan Plan) jako MARKETING_USER**"), cust_sp_mkt,
+        mo.md("**Snowflake jako PII_ADMIN_USER (surowe)**"), show(cust_sf_raw),
+        mo.md("**Snowflake jako MARKETING_USER**"), show(cust_sf_mkt),
+        mo.md("**Spark (Horizon Scan Plan) jako PII_ADMIN_USER (surowe)**"), show(cust_sp_raw),
+        mo.md("**Spark (Horizon Scan Plan) jako MARKETING_USER**"), show(cust_sp_mkt),
     ])
     return cust_check, cust_check_sp
 
 
 @app.cell
-def _(cust_check, cust_check_sp, mo, pd):
+def _(cust_check, cust_check_sp, mo, pd, show):
     _res = pd.concat([cust_check, cust_check_sp], ignore_index=True)
     _ok = (_res["wynik"] == "PASS").all()
     mo.vstack([
         mo.md("### Sprawdzenie masek: CUSTOMERS_CURRENT"),
         mo.callout(mo.md("**Wszystkie kolumny: PASS**" if _ok else "**Są kolumny FAIL**"), kind="success" if _ok else "danger"),
-        _res,
+        show(_res),
     ])
 
 
 @app.cell
-def _(MARKETING_RULES, check, lower_cols, mo, snowflake_df_as, spark_df):
+def _(MARKETING_RULES, check, lower_cols, mo, show, snowflake_df_as, spark_df):
     _ids = snowflake_df_as(
-        "SELECT order_id FROM LAKEHOUSE.SILVER.ORDERS_LATEST WHERE card_last4 IS NOT NULL ORDER BY order_id LIMIT 20",
+        "SELECT order_id FROM LAKEHOUSE.SILVER.ORDERS_LATEST WHERE card_last4 IS NOT NULL ORDER BY order_id LIMIT 10",
         "PII_ADMIN_USER",
     )["ORDER_ID"].tolist()
     _in = ", ".join(f"'{i}'" for i in _ids)
@@ -181,27 +185,27 @@ def _(MARKETING_RULES, check, lower_cols, mo, snowflake_df_as, spark_df):
 
     mo.vstack([
         mo.md("## SILVER.ORDERS_LATEST (ścieżka streaming)"),
-        mo.md("**Snowflake jako PII_ADMIN_USER (surowe)**"), ord_sf_raw,
-        mo.md("**Snowflake jako MARKETING_USER**"), ord_sf_mkt,
-        mo.md("**Spark (Horizon Scan Plan) jako PII_ADMIN_USER (surowe)**"), ord_sp_raw,
-        mo.md("**Spark (Horizon Scan Plan) jako MARKETING_USER**"), ord_sp_mkt,
+        mo.md("**Snowflake jako PII_ADMIN_USER (surowe)**"), show(ord_sf_raw),
+        mo.md("**Snowflake jako MARKETING_USER**"), show(ord_sf_mkt),
+        mo.md("**Spark (Horizon Scan Plan) jako PII_ADMIN_USER (surowe)**"), show(ord_sp_raw),
+        mo.md("**Spark (Horizon Scan Plan) jako MARKETING_USER**"), show(ord_sp_mkt),
     ])
     return ord_check, ord_check_sp
 
 
 @app.cell
-def _(mo, ord_check, ord_check_sp, pd):
+def _(mo, ord_check, ord_check_sp, pd, show):
     _res = pd.concat([ord_check, ord_check_sp], ignore_index=True)
     _ok = (_res["wynik"] == "PASS").all()
     mo.vstack([
         mo.md("### Sprawdzenie masek: ORDERS_LATEST"),
         mo.callout(mo.md("**Wszystkie kolumny: PASS**" if _ok else "**Są kolumny FAIL**"), kind="success" if _ok else "danger"),
-        _res,
+        show(_res),
     ])
 
 
 @app.cell
-def _(lower_cols, mo, pd, snowflake_df_as, spark_df):
+def _(lower_cols, mo, pd, show, snowflake_df_as, spark_df):
     _sql = "SELECT country, COUNT(*) AS customers FROM {db}.SILVER.CUSTOMERS_CURRENT GROUP BY country ORDER BY country"
     _parts = []
     for _u in ["PII_ADMIN_USER", "MARKETING_USER", "SUPPORT_USER"]:
@@ -226,7 +230,7 @@ def _(lower_cols, mo, pd, snowflake_df_as, spark_df):
             wierszy co PII_ADMIN (w Snowflake i w Sparku), a SUPPORT_USER nadal tylko PL i NL.
             """
         ),
-        rows_by_country,
+        show(rows_by_country),
     ])
 
 
@@ -243,7 +247,7 @@ def _(duckdb_df, mo):
 
 
 @app.cell
-def _(check, lower_cols, m_hide, m_year_only, mo, re, snowflake_df_as):
+def _(check, lower_cols, m_hide, m_year_only, mo, re, show, snowflake_df_as):
     def s_name(v):  # LEFT(val, 1) || '***'
         return None if v is None else v[:1] + "***"
 
@@ -278,14 +282,9 @@ def _(check, lower_cols, m_hide, m_year_only, mo, re, snowflake_df_as):
                          f"oczekiwano {_expected_rows} (klienci z PL i NL) – **{'PASS' if _rows_ok else 'FAIL'}**"),
                    kind="success" if _rows_ok else "danger"),
         mo.callout(mo.md("**Maski SUPPORT bez zmian: PASS**" if _ok else "**Maski SUPPORT: FAIL**"), kind="success" if _ok else "danger"),
-        support_check,
-        _sup.head(10),
+        show(support_check),
+        show(_sup),
     ])
-
-
-@app.cell
-def _():
-    return
 
 
 if __name__ == "__main__":
